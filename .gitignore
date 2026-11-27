@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+models/
+*.zip
+.DS_Store
+roteiro.md

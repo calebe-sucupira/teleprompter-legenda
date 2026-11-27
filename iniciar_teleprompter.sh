@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [[ -x "${DIR}/.venv/bin/python3" ]]; then
+    PYTHON_BIN="${DIR}/.venv/bin/python3"
+else
+    PYTHON_BIN="python3"
+fi
+
+exec "${PYTHON_BIN}" "${DIR}/teleprompter_hud.py" "$@"
