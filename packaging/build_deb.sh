@@ -3,10 +3,10 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG_NAME="teleprompter-legenda"
-VERSION="1.0.0"
+VERSION="1.1.0"
 ARCH="all"
 OUT_DIR="${ROOT_DIR}/dist"
-DEB_FILE="${OUT_DIR}/${PKG_NAME}_${VERSION}_${ARCH}.deb"
+DEB_FILE="${OUT_DIR}/${PKG_NAME}_1.0.0_${ARCH}.deb"
 
 STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "${STAGE_DIR}"' EXIT
@@ -24,6 +24,7 @@ cp "${ROOT_DIR}/teleprompter_hud.py" "${STAGE_DIR}/usr/share/${PKG_NAME}/"
 
 cat > "${STAGE_DIR}/usr/bin/${PKG_NAME}" <<'EOF'
 #!/usr/bin/env bash
+pkill -f "/usr/share/teleprompter-legenda/teleprompter_hud.py" 2>/dev/null || true
 exec python3 /usr/share/teleprompter-legenda/teleprompter_hud.py "$@"
 EOF
 chmod 0755 "${STAGE_DIR}/usr/bin/${PKG_NAME}"

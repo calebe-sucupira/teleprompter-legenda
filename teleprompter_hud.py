@@ -534,27 +534,24 @@ class TeleprompterHUD(QWidget):
         drawer_row2.setContentsMargins(0, 0, 0, 0)
         drawer_row2.setSpacing(10)
 
-        drawer_row2.addWidget(self._make_small_label("Filtro Ruído:"))
+        drawer_row2.addWidget(self._make_small_label("Supressão de Ruído:"))
         self.combo_noise = QComboBox()
-        self.combo_noise.addItem("Ventilador (Moderado)", 1)
-        self.combo_noise.addItem("Ambiente Ruidoso (Forte)", 2)
-        self.combo_noise.addItem("Desligado", 0)
+        self.combo_noise.addItem("Moderada", 1)
+        self.combo_noise.addItem("Forte", 2)
+        self.combo_noise.addItem("Desligada", 0)
         self.combo_noise.setToolTip(
-            "Filtro em tempo real que atenua vento de ventilador e ruído contínuo sem travar a fala"
+            "Reduz ruído de fundo contínuo em tempo real sem travar o reconhecimento da fala"
         )
         self.combo_noise.currentIndexChanged.connect(self._on_noise_filter_changed)
         drawer_row2.addWidget(self.combo_noise)
 
-        self.btn_calibrate_noise = QPushButton("Calibrar Ambiente")
+        self.btn_calibrate_noise = QPushButton("Calibrar Ruído")
         self.btn_calibrate_noise.setToolTip(
-            "Fique em silêncio por 1 segundo e clique para fixar o ruído atual do ventilador/ambiente"
+            "Fique em silêncio por 1 segundo e clique para calibrar o nível de ruído do ambiente"
         )
         self.btn_calibrate_noise.clicked.connect(self._calibrate_noise)
         drawer_row2.addWidget(self.btn_calibrate_noise)
 
-        drawer_row2.addWidget(
-            self._make_small_label("Corte anti-vento (~120–170 Hz) com gate suave")
-        )
         drawer_row2.addStretch(1)
         drawer_outer.addLayout(drawer_row2)
 
@@ -1053,7 +1050,7 @@ class TeleprompterHUD(QWidget):
         if level is None:
             level = 1
         self.audio_thread.set_noise_suppression_level(int(level))
-        self.lbl_status.setText(f"Filtro de ruído: {self.combo_noise.currentText()}")
+        self.lbl_status.setText(f"Supressão de ruído: {self.combo_noise.currentText()}")
         self.lbl_status.setStyleSheet("color: #8ce99a; font-size: 11px;")
 
     def _calibrate_noise(self) -> None:

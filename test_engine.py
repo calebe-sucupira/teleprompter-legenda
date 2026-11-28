@@ -411,7 +411,7 @@ class CoreEngineTests(unittest.TestCase):
         detector = SyllableVoiceDetector()
         self.assertEqual(detector.noise_suppression_level, 1)
 
-        # Ruído contínuo de vento/ventilador em baixa frequência (45 Hz + 85 Hz)
+        # Ruído contínuo de fundo em baixa frequência (45 Hz + 85 Hz)
         fan_samples = array.array(
             "h",
             (
@@ -437,7 +437,7 @@ class CoreEngineTests(unittest.TestCase):
         calibrated_floor = detector.calibrate_noise_now()
         self.assertGreater(calibrated_floor, 0.004)
 
-        # Fala humana modulada (240 Hz) por cima do mesmo ventilador deve destravar e avançar sílabas
+        # Fala humana modulada (240 Hz) por cima do mesmo ruído contínuo deve destravar e avançar sílabas
         mixed_samples = array.array(
             "h",
             (
@@ -456,13 +456,13 @@ class CoreEngineTests(unittest.TestCase):
         self.assertTrue(res_mixed["is_speech"])
         self.assertGreater(res_mixed["syllable_delta"], 0.0)
 
-        # Modo nível 2 (forte) também preserva fala e reduz mais subgraves
+        # Nível 2 (Forte) também preserva fala e reduz mais subgraves
         detector.noise_suppression_level = 2
         detector.reset()
         res_strong_voice = detector.process_chunk(mixed_samples.tobytes())
         self.assertTrue(res_strong_voice["is_speech"])
         print(
-            f"[NOISE OK] Vento 45Hz filtrado (raw={raw_fan_rms:.3f} -> clean={res_fan['rms']:.3f}), "
+            f"[NOISE OK] Ruído 45Hz/85Hz filtrado (raw={raw_fan_rms:.3f} -> clean={res_fan['rms']:.3f}), "
             f"fala mista detectada (syl_delta={res_mixed['syllable_delta']:.2f})."
         )
 
@@ -516,14 +516,14 @@ class HeadlessHUDTests(unittest.TestCase):
 
             hud.btn_settings.setChecked(True)
             self._app.processEvents()
-            hud.combo_noise.setCurrentIndex(1)  # Ambiente Ruidoso (Forte)
+            hud.combo_noise.setCurrentIndex(1)  # Forte
             self._app.processEvents()
             self.assertEqual(hud.audio_thread.detector.noise_suppression_level, 2)
             hud.audio_thread.detector.env_slow = 0.025
             hud.btn_calibrate_noise.click()
             self._app.processEvents()
             self.assertAlmostEqual(hud.audio_thread.detector.noise_floor, 0.025, places=3)
-            hud.combo_noise.setCurrentIndex(0)  # Volta para Ventilador (Moderado)
+            hud.combo_noise.setCurrentIndex(0)  # Volta para Moderada
             self._app.processEvents()
             hud.btn_settings.setChecked(False)
             self._app.processEvents()

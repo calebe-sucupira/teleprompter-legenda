@@ -178,7 +178,7 @@ class SyllableVoiceDetector:
         self.continuous_syllables_without_pause: float = 0.0
         self.improv_tolerance: float = 0.50  # 0.0 (rígido) .. 1.0 (muito tolerante a cacos)
         self.sensitivity: float = 1.0
-        self.noise_suppression_level: int = 1  # 0=Desligado, 1=Ventilador (Moderado), 2=Forte
+        self.noise_suppression_level: int = 1  # 0=Desligada, 1=Moderada, 2=Forte
         self._hp_prev_x: float = 0.0
         self._hp_prev_y: float = 0.0
         self._stationary_frames: int = 0
@@ -201,7 +201,7 @@ class SyllableVoiceDetector:
         return self.noise_floor
 
     def filter_pcm_chunk(self, pcm_bytes: bytes) -> tuple[bytes, float, float]:
-        """Aplica filtro passa-altas anti-vento (IIR) e gate suave para o STT."""
+        """Aplica filtro passa-altas (IIR) e gate suave para supressão de ruído contínuo."""
         if len(pcm_bytes) < 4:
             return pcm_bytes, 0.0, 0.0
 
@@ -219,7 +219,7 @@ class SyllableVoiceDetector:
         if n == 0:
             return pcm_bytes, 0.0, 0.0
 
-        # Corta subgraves de vento de ventilador (~120 Hz no nível 1, ~170 Hz no nível 2)
+        # Atenua subgraves de ruído contínuo (~120 Hz no nível 1, ~170 Hz no nível 2)
         alpha = 0.954 if self.noise_suppression_level == 1 else 0.935
         filtered = array.array("h")
         sum_sq = 0.0
@@ -291,7 +291,7 @@ class SyllableVoiceDetector:
         self.env_fast = (0.55 * rms) + (0.45 * self.env_fast)
         self.env_slow = (0.15 * rms) + (0.85 * self.env_slow)
 
-        # Detecta ruído contínuo/estacionário (ex.: ventilador constante) sem confundir com fala modulada
+        # Detecta ruído contínuo/estacionário sem confundir com fala modulada
         is_stationary = abs(self.env_fast - self.env_slow) < (0.18 * max(self.env_slow, 0.005))
         if is_stationary and rms > 0.003:
             self._stationary_frames += 1

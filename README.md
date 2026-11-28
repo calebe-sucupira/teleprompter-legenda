@@ -78,8 +78,8 @@ Torna toda a janela do teleprompter atravessável por cliques do mouse (`Qt.Wind
   - **Opacidade** (`35%` a `95%`)
   - **Tolerância a cacos** (amortecedor para o modo `Ritmo da Voz`)
   - **Sensibilidade do Microfone** (`0.5x` a `1.8x`)
-  - **Filtro Ruído (`Ventilador (Moderado)` / `Ambiente Ruidoso (Forte)` / `Desligado`)**: supressor em tempo real sem dependências externas pesadas (< 0,3 ms por bloco) com filtro passa-altas IIR anti-vento (`~120–170 Hz`), estimativa automática de ruído estacionário (ex.: ventilador constante), gate suave que preserva ataques vocais para o Vosk e gatilho duplo (energia **ou** modulação de voz) para evitar travamentos ao falar.
-  - **Calibrar Ambiente**: fique 1 segundo em silêncio com o ventilador/ruído ligado e clique neste botão para travar o piso de ruído exato da sala.
+  - **Supressão de Ruído (`Moderada` / `Forte` / `Desligada`)**: redução de ruído de fundo em tempo real sem dependências externas pesadas (< 0,3 ms por bloco), combinando filtro passa-altas IIR, estimativa automática de ruído contínuo, gate suave para o Vosk e gatilho duplo (energia **ou** modulação vocal) para não travar a fala.
+  - **Calibrar Ruído**: fique 1 segundo em silêncio e clique neste botão para ajustar rapidamente o piso de ruído do ambiente atual.
   - **Baixar Voz PT-BR (~31 MB)**: instala o pacote `vosk` e baixa o modelo compacto offline em 1 clique.
 
 ---
@@ -112,10 +112,10 @@ Se você quer apenas instalar e usar sem clonar código nem configurar ambiente 
 
 - **Linux Ubuntu / Debian / Mint / Pop!_OS (`.deb`)**:
   1. Baixe o pacote **`teleprompter-legenda_1.0.0_all.deb`** direto da pasta [`dist/`](dist/teleprompter-legenda_1.0.0_all.deb) deste repositório ou da página de [Releases](https://github.com/calebe-sucupira/teleprompter-legenda/releases/latest).
-  2. Instale pelo terminal (ele já resolve `python3-pyqt5` e o áudio automaticamente):
+  2. Instale (ou atualize) pelo terminal (ele já resolve `python3-pyqt5` e o áudio automaticamente):
      ```bash
      sudo apt update
-     sudo apt install ./teleprompter-legenda_1.0.0_all.deb
+     sudo apt install --reinstall ./teleprompter-legenda_1.0.0_all.deb
      ```
   3. Depois de instalado, abra pelo menu de aplicativos (**Teleprompter em Legenda**) ou rodando `teleprompter-legenda` no terminal.
   4. *(Opcional para o modo Híbrido IA)*: clique em **Ajustes $\to$ Baixar Voz PT-BR (~31 MB)** ou instale via `pip install --user vosk`.
