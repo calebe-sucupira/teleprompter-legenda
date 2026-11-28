@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import os
 import sys
 import time
 from pathlib import Path
@@ -223,6 +224,15 @@ class ScriptEditorDialog(QDialog):
         found: list[Path] = []
         excluded = {"readme.md", "requirements.txt"}
         search_dirs = [BASE_DIR, BASE_DIR / "roteiros"]
+        if getattr(sys, "frozen", False) or not os.access(BASE_DIR, os.W_OK):
+            search_dirs.extend(
+                [
+                    Path.home() / "Documentos",
+                    Path.home() / "Documents",
+                    Path.home() / "Documentos" / "roteiros",
+                    Path.home() / "Documents" / "roteiros",
+                ]
+            )
         for d in search_dirs:
             if not d.exists():
                 continue
@@ -239,7 +249,17 @@ class ScriptEditorDialog(QDialog):
             self.editor.setPlainText(path.read_text(encoding="utf-8"))
 
     def _on_browse_file(self) -> None:
-        start_dir = str(self.selected_path.parent if self.selected_path else BASE_DIR)
+        if self.selected_path is not None and self.selected_path.parent.exists():
+            start_path = self.selected_path.parent
+        elif not getattr(sys, "frozen", False) and os.access(BASE_DIR, os.W_OK):
+            start_path = BASE_DIR
+        elif (Path.home() / "Documentos").exists():
+            start_path = Path.home() / "Documentos"
+        elif (Path.home() / "Documents").exists():
+            start_path = Path.home() / "Documents"
+        else:
+            start_path = Path.home()
+        start_dir = str(start_path)
         fname, _ = QFileDialog.getOpenFileName(
             self,
             "Abrir Roteiro",

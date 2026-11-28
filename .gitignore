@@ -4,6 +4,10 @@ __pycache__/
 .venv/
 venv/
 models/
+build/
+*.spec
+dist/*
+!dist/teleprompter-legenda_1.0.0_all.deb
 *.zip
 .DS_Store
 roteiro.md

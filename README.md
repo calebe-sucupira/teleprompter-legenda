@@ -98,7 +98,28 @@ Torna toda a janela do teleprompter atravessável por cliques do mouse (`Qt.Wind
 
 ## Guia de Instalação
 
-### Requisitos Gerais
+### Instalação Rápida via Instaladores (`.deb` e `.exe`)
+
+Se você quer apenas instalar e usar sem clonar código nem configurar ambiente virtual:
+
+- **Windows (`.exe`)**:
+  1. Baixe o arquivo **`TeleprompterLegenda.exe`** na página de [Releases](https://github.com/calebe-sucupira/teleprompter-legenda/releases/latest) (compilado automaticamente pelo GitHub Actions).
+  2. Dê um duplo clique para abrir (não precisa ter Python instalado).
+  3. Na primeira vez que usar o modo **Híbrido IA (PT-BR)**, clique em **Ajustes $\to$ Baixar Voz PT-BR (~31 MB)** — o modelo offline será salvo em `%LOCALAPPDATA%\TeleprompterLegenda\models`.
+
+- **Linux Ubuntu / Debian / Mint / Pop!_OS (`.deb`)**:
+  1. Baixe o pacote **`teleprompter-legenda_1.0.0_all.deb`** direto da pasta [`dist/`](dist/teleprompter-legenda_1.0.0_all.deb) deste repositório ou da página de [Releases](https://github.com/calebe-sucupira/teleprompter-legenda/releases/latest).
+  2. Instale pelo terminal (ele já resolve `python3-pyqt5` e o áudio automaticamente):
+     ```bash
+     sudo apt update
+     sudo apt install ./teleprompter-legenda_1.0.0_all.deb
+     ```
+  3. Depois de instalado, abra pelo menu de aplicativos (**Teleprompter em Legenda**) ou rodando `teleprompter-legenda` no terminal.
+  4. *(Opcional para o modo Híbrido IA)*: clique em **Ajustes $\to$ Baixar Voz PT-BR (~31 MB)** ou instale via `pip install --user vosk`.
+
+---
+
+### Requisitos Gerais (Instalação a partir do Código-Fonte)
 - **Python 3.9+** (`3.10`, `3.11` ou `3.12` recomendados)
 - Microfone conectado e configurado como entrada padrão no sistema
 - Conexão com a internet apenas na primeira instalação (depois tudo roda **100% offline**)
@@ -222,4 +243,6 @@ $env:QT_QPA_PLATFORM="offscreen"; python test_engine.py
 - `audio_tracker.py` — Captura de microfone (`PyAudio` / fallback `parecord` / `arecord`), VAD silábico e Vosk PT-BR
 - `test_engine.py` — Suíte de testes automatizados (sem necessidade de microfone físico)
 - `iniciar_teleprompter.sh` / `iniciar_teleprompter.bat` — Scripts de inicialização para Linux e Windows
+- `packaging/` — Scripts de geração do pacote `.deb` (`build_deb.sh`) e executável Windows (`build_exe_windows.bat`)
+- `dist/teleprompter-legenda_1.0.0_all.deb` — Instalador pronto para Linux Debian/Ubuntu
 - `requirements.txt` — Dependências Python

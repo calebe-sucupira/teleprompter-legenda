@@ -27,6 +27,17 @@ DEFAULT_VOSK_MODEL_DIR = MODELS_DIR / "vosk-model-pt"
 VOSK_SMALL_PT_URL = "https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip"
 
 
+def get_writable_models_dir() -> Path:
+    """Retorna pasta gravável para modelos Vosk (local no dev, AppData/.local quando instalado)."""
+    if not getattr(sys, "frozen", False) and os.access(BASE_DIR, os.W_OK):
+        return BASE_DIR / "models"
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+        return base / "TeleprompterLegenda" / "models"
+    xdg_data = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
+    return xdg_data / "teleprompter-legenda" / "models"
+
+
 def _is_valid_vosk_dir(path: Path) -> bool:
     """Verifica se uma pasta contém os arquivos esperados de um modelo Vosk."""
     if not path.is_dir():
@@ -40,12 +51,21 @@ def _is_valid_vosk_dir(path: Path) -> bool:
 
 def find_vosk_model_dir() -> Optional[Path]:
     """Procura um modelo Vosk PT-BR instalado localmente."""
-    candidates: list[Path] = [DEFAULT_VOSK_MODEL_DIR]
-    for root in (MODELS_DIR, Path.home() / ".cache" / "vosk"):
+    writable_dir = get_writable_models_dir()
+    candidates: list[Path] = [
+        DEFAULT_VOSK_MODEL_DIR,
+        writable_dir / "vosk-model-pt",
+    ]
+    roots: list[Path] = []
+    for root in (MODELS_DIR, writable_dir, Path.home() / ".cache" / "vosk"):
+        if root not in roots:
+            roots.append(root)
+    for root in roots:
         if root.exists():
             for child in sorted(root.iterdir()):
                 if child.is_dir() and "vosk-model" in child.name.lower() and "pt" in child.name.lower():
-                    candidates.append(child)
+                    if child not in candidates:
+                        candidates.append(child)
 
     for path in candidates:
         if _is_valid_vosk_dir(path):
@@ -86,6 +106,8 @@ def install_vosk_ptbr(
         try:
             import vosk  # noqa: F401
         except ImportError:
+            if getattr(sys, "frozen", False):
+                return False, "Pacote 'vosk' não incluído neste executável."
             report(12, "Instalando pacote 'vosk' via pip...")
             in_venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
             cmd = [sys.executable, "-m", "pip", "install", "--quiet", "vosk"]
@@ -101,8 +123,10 @@ def install_vosk_ptbr(
             report(100, f"Modelo já disponível em {existing}")
             return True, f"Vosk PT-BR pronto ({existing.name})"
 
-        MODELS_DIR.mkdir(parents=True, exist_ok=True)
-        zip_path = MODELS_DIR / "vosk-model-small-pt-0.3.zip"
+        target_models_dir = get_writable_models_dir()
+        target_model_dir = target_models_dir / "vosk-model-pt"
+        target_models_dir.mkdir(parents=True, exist_ok=True)
+        zip_path = target_models_dir / "vosk-model-small-pt-0.3.zip"
 
         report(25, "Baixando modelo PT-BR (~31 MB)...")
 
@@ -115,15 +139,15 @@ def install_vosk_ptbr(
 
         report(82, "Extraindo arquivos do modelo PT-BR...")
         with zipfile.ZipFile(zip_path, "r") as zf:
-            zf.extractall(MODELS_DIR)
+            zf.extractall(target_models_dir)
 
         if zip_path.exists():
             zip_path.unlink()
 
-        extracted = MODELS_DIR / "vosk-model-small-pt-0.3"
+        extracted = target_models_dir / "vosk-model-small-pt-0.3"
         if extracted.exists():
-            if not DEFAULT_VOSK_MODEL_DIR.exists():
-                extracted.rename(DEFAULT_VOSK_MODEL_DIR)
+            if not target_model_dir.exists():
+                extracted.rename(target_model_dir)
             else:
                 shutil.rmtree(extracted, ignore_errors=True)
 
