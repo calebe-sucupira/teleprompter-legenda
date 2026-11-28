@@ -77,6 +77,8 @@ Torna toda a janela do teleprompter atravessável por cliques do mouse (`Qt.Wind
   - **Opacidade** (`35%` a `95%`)
   - **Tolerância a cacos** (amortecedor para o modo `Ritmo da Voz`)
   - **Sensibilidade do Microfone** (`0.5x` a `1.8x`)
+  - **Filtro Ruído (`Ventilador (Moderado)` / `Ambiente Ruidoso (Forte)` / `Desligado`)**: supressor em tempo real sem dependências externas pesadas (< 0,3 ms por bloco) com filtro passa-altas IIR anti-vento (`~120–170 Hz`), estimativa automática de ruído estacionário (ex.: ventilador constante), gate suave que preserva ataques vocais para o Vosk e gatilho duplo (energia **ou** modulação de voz) para evitar travamentos ao falar.
+  - **Calibrar Ambiente**: fique 1 segundo em silêncio com o ventilador/ruído ligado e clique neste botão para travar o piso de ruído exato da sala.
   - **Baixar Voz PT-BR (~31 MB)**: instala o pacote `vosk` e baixa o modelo compacto offline em 1 clique.
 
 ---

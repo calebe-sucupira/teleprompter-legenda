@@ -178,6 +178,10 @@ class SyllableVoiceDetector:
         self.continuous_syllables_without_pause: float = 0.0
         self.improv_tolerance: float = 0.50  # 0.0 (rígido) .. 1.0 (muito tolerante a cacos)
         self.sensitivity: float = 1.0
+        self.noise_suppression_level: int = 1  # 0=Desligado, 1=Ventilador (Moderado), 2=Forte
+        self._hp_prev_x: float = 0.0
+        self._hp_prev_y: float = 0.0
+        self._stationary_frames: int = 0
 
     def reset(self) -> None:
         self.env_fast = 0.0
@@ -185,6 +189,73 @@ class SyllableVoiceDetector:
         self.prev_env_fast = 0.0
         self.silence_seconds = 0.0
         self.continuous_syllables_without_pause = 0.0
+        self._hp_prev_x = 0.0
+        self._hp_prev_y = 0.0
+        self._stationary_frames = 0
+
+    def calibrate_noise_now(self) -> float:
+        """Fixa o piso de ruído com base no envelope estacionário atual do ambiente."""
+        measured = max(self.env_slow, self.noise_floor)
+        self.noise_floor = max(0.004, min(0.12, measured))
+        self._stationary_frames = 0
+        return self.noise_floor
+
+    def filter_pcm_chunk(self, pcm_bytes: bytes) -> tuple[bytes, float, float]:
+        """Aplica filtro passa-altas anti-vento (IIR) e gate suave para o STT."""
+        if len(pcm_bytes) < 4:
+            return pcm_bytes, 0.0, 0.0
+
+        usable_len = len(pcm_bytes) - (len(pcm_bytes) % 2)
+        if usable_len < 4:
+            return pcm_bytes, 0.0, 0.0
+
+        if self.noise_suppression_level <= 0:
+            rms, zcr = self.compute_rms_and_zcr(pcm_bytes[:usable_len])
+            return pcm_bytes[:usable_len], rms, zcr
+
+        samples = array.array("h")
+        samples.frombytes(pcm_bytes[:usable_len])
+        n = len(samples)
+        if n == 0:
+            return pcm_bytes, 0.0, 0.0
+
+        # Corta subgraves de vento de ventilador (~120 Hz no nível 1, ~170 Hz no nível 2)
+        alpha = 0.954 if self.noise_suppression_level == 1 else 0.935
+        filtered = array.array("h")
+        sum_sq = 0.0
+        crossings = 0
+        prev_y = 0.0
+
+        for idx, s in enumerate(samples):
+            x = float(s)
+            y = alpha * (self._hp_prev_y + x - self._hp_prev_x)
+            self._hp_prev_x = x
+            self._hp_prev_y = y
+
+            if y > 32767.0:
+                y_clamped = 32767.0
+            elif y < -32768.0:
+                y_clamped = -32768.0
+            else:
+                y_clamped = y
+
+            norm = y_clamped / 32768.0
+            sum_sq += norm * norm
+            if idx > 0 and ((y_clamped >= 0.0 > prev_y) or (y_clamped < 0.0 <= prev_y)):
+                crossings += 1
+            prev_y = y_clamped
+            filtered.append(int(round(y_clamped)))
+
+        rms = math.sqrt(sum_sq / n)
+        zcr = crossings / float(n)
+
+        # Gate suave somente quando o bloco está próximo do piso de ruído, preservando ataques da voz
+        if rms < self.noise_floor * 1.35:
+            gain = 0.38 if self.noise_suppression_level == 1 else 0.22
+            gated = array.array("h", (max(-32768, min(32767, int(round(v * gain)))) for v in filtered))
+            return gated.tobytes(), rms, zcr
+
+        return filtered.tobytes(), rms, zcr
 
     @staticmethod
     def compute_rms_and_zcr(pcm_bytes: bytes) -> tuple[float, float]:
@@ -212,22 +283,39 @@ class SyllableVoiceDetector:
         return rms, zcr
 
     def process_chunk(self, pcm_bytes: bytes) -> dict:
-        """Analisa um bloco PCM de 64ms e retorna métricas de voz e delta silábico."""
+        """Analisa um bloco PCM de 64ms com supressão de ruído e retorna métricas de voz."""
         self.elapsed_time += self.chunk_seconds
-        rms, zcr = self.compute_rms_and_zcr(pcm_bytes)
-
-        # Atualiza piso de ruído lentamente apenas em momentos calmos
-        if rms < self.noise_floor * 1.9:
-            self.noise_floor = (0.94 * self.noise_floor) + (0.06 * rms)
-            self.noise_floor = max(0.002, min(self.noise_floor, 0.06))
-
-        threshold = max(0.011 / max(0.4, self.sensitivity), self.noise_floor * (2.3 / max(0.5, self.sensitivity)))
-        zcr_ok = 0.008 <= zcr <= 0.46
-        is_speech = rms > threshold and zcr_ok
+        cleaned_pcm, rms, zcr = self.filter_pcm_chunk(pcm_bytes)
 
         self.prev_env_fast = self.env_fast
         self.env_fast = (0.55 * rms) + (0.45 * self.env_fast)
         self.env_slow = (0.15 * rms) + (0.85 * self.env_slow)
+
+        # Detecta ruído contínuo/estacionário (ex.: ventilador constante) sem confundir com fala modulada
+        is_stationary = abs(self.env_fast - self.env_slow) < (0.18 * max(self.env_slow, 0.005))
+        if is_stationary and rms > 0.003:
+            self._stationary_frames += 1
+        else:
+            self._stationary_frames = 0
+
+        # Atualiza piso de ruído em momentos calmos ou após ~384ms de som estacionário contínuo
+        if rms < self.noise_floor * 1.9:
+            self.noise_floor = (0.94 * self.noise_floor) + (0.06 * rms)
+            self.noise_floor = max(0.002, min(self.noise_floor, 0.12))
+        elif self.noise_suppression_level > 0 and self._stationary_frames >= 6:
+            self.noise_floor = (0.90 * self.noise_floor) + (0.10 * rms)
+            self.noise_floor = max(0.002, min(self.noise_floor, 0.12))
+
+        sens = max(0.4, self.sensitivity)
+        threshold = max(0.011 / sens, self.noise_floor * (2.3 / max(0.5, self.sensitivity)))
+        zcr_ok = 0.008 <= zcr <= 0.46
+        # Gatilho duplo: energia absoluta acima do limiar OU modulação vocálica clara sobre o piso de ruído
+        vocal_modulation = (
+            rms > (self.noise_floor * 1.25)
+            and self.env_fast > (self.env_slow * 1.16)
+            and rms > 0.009
+        )
+        is_speech = zcr_ok and (rms > threshold or vocal_modulation)
 
         syllable_delta = 0.0
         is_silence_pause = False
@@ -274,6 +362,8 @@ class SyllableVoiceDetector:
             "is_speech": is_speech,
             "syllable_delta": syllable_delta,
             "is_silence_pause": is_silence_pause,
+            "cleaned_pcm": cleaned_pcm,
+            "noise_floor": self.noise_floor,
         }
 
 
@@ -309,6 +399,13 @@ class AudioCaptureThread(QThread):
 
     def set_sensitivity(self, sensitivity: float) -> None:
         self.detector.sensitivity = max(0.4, min(2.0, sensitivity))
+
+    def set_noise_suppression_level(self, level: int) -> None:
+        self.detector.noise_suppression_level = max(0, min(2, int(level)))
+        self.detector.reset()
+
+    def calibrate_noise(self) -> float:
+        return self.detector.calibrate_noise_now()
 
     def stop_capture(self) -> None:
         self._running = False
@@ -429,7 +526,8 @@ class AudioCaptureThread(QThread):
                 self._init_vosk_if_needed()
             if self._vosk_rec is not None:
                 try:
-                    if self._vosk_rec.AcceptWaveform(pcm_bytes):
+                    cleaned_pcm = info.get("cleaned_pcm", pcm_bytes)
+                    if self._vosk_rec.AcceptWaveform(cleaned_pcm):
                         res = json.loads(self._vosk_rec.Result() or "{}")
                         text = (res.get("text") or "").strip()
                         if text:
