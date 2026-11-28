@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import array
+import importlib
 import json
 import math
 import os
@@ -25,6 +26,39 @@ BASE_DIR = Path(__file__).resolve().parent
 MODELS_DIR = BASE_DIR / "models"
 DEFAULT_VOSK_MODEL_DIR = MODELS_DIR / "vosk-model-pt"
 VOSK_SMALL_PT_URL = "https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip"
+
+
+def get_private_pylib_dir() -> Path:
+    """Pasta privada do app para instalar o pacote vosk sem mexer no Python do sistema."""
+    override = os.environ.get("TELEPROMPTER_PYLIB_DIR")
+    if override:
+        return Path(override)
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+        return base / "TeleprompterLegenda" / "pylib"
+    xdg_data = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
+    return xdg_data / "teleprompter-legenda" / "pylib"
+
+
+def _ensure_private_pylib_on_path() -> None:
+    """Garante que a pasta privada de bibliotecas está no sys.path."""
+    pylib = get_private_pylib_dir()
+    if pylib.is_dir() and str(pylib) not in sys.path:
+        sys.path.insert(0, str(pylib))
+        importlib.invalidate_caches()
+
+
+def _try_import_vosk() -> tuple[bool, Optional[str]]:
+    _ensure_private_pylib_on_path()
+    try:
+        import vosk  # noqa: F401
+
+        return True, None
+    except Exception as exc:  # ImportError ou falha ao carregar libvosk
+        return False, f"{type(exc).__name__}: {exc}"
+
+
+_ensure_private_pylib_on_path()
 
 
 def get_writable_models_dir() -> Path:
@@ -80,9 +114,8 @@ def find_vosk_model_dir() -> Optional[Path]:
 
 def is_vosk_ready() -> tuple[bool, str]:
     """Verifica se o módulo vosk e o modelo PT-BR estão disponíveis."""
-    try:
-        import vosk  # noqa: F401
-    except ImportError:
+    ok, _err = _try_import_vosk()
+    if not ok:
         return False, "Pacote 'vosk' não instalado (use Modo Ritmo da Voz ou instale em 1 clique)."
 
     model_dir = find_vosk_model_dir()
@@ -90,6 +123,82 @@ def is_vosk_ready() -> tuple[bool, str]:
         return False, "Modelo PT-BR do Vosk ainda não baixado (~31 MB)."
 
     return True, f"Vosk PT-BR pronto ({model_dir.name})"
+
+
+def _install_vosk_package(report: Callable[[int, str], None]) -> tuple[bool, str]:
+    """Instala o pacote vosk numa pasta privada (funciona mesmo com PEP 668 no Ubuntu/Debian)."""
+    ok, err = _try_import_vosk()
+    if ok:
+        return True, "vosk já disponível"
+
+    if getattr(sys, "frozen", False):
+        return False, f"Falha ao carregar o vosk embutido no executável: {err}"
+
+    pip_check = subprocess.run(
+        [sys.executable, "-m", "pip", "--version"], capture_output=True, text=True
+    )
+    if pip_check.returncode != 0:
+        return False, (
+            "pip não encontrado. No Linux rode: sudo apt install python3-pip "
+            "e clique em 'Baixar Voz PT-BR' de novo."
+        )
+
+    pylib = get_private_pylib_dir()
+    pylib.mkdir(parents=True, exist_ok=True)
+    report(12, "Instalando pacote 'vosk' (pode levar 1 minuto)...")
+    cmd = [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--quiet",
+        "--disable-pip-version-check",
+        "--upgrade",
+        "--target",
+        str(pylib),
+        "vosk",
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        return False, "Tempo esgotado ao instalar o vosk (verifique a internet)."
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "erro desconhecido").strip()[-400:]
+        return False, f"Falha ao instalar vosk: {tail}"
+
+    importlib.invalidate_caches()
+    ok, err = _try_import_vosk()
+    if not ok:
+        return False, f"vosk instalado, mas não carregou: {err}"
+    return True, "vosk instalado"
+
+
+def _download_file(url: str, dest: Path, report: Callable[[int, str], None]) -> None:
+    """Baixa com timeout em arquivo .part e só renomeia quando completo."""
+    part = dest.with_name(dest.name + ".part")
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "teleprompter-legenda"})
+        with urllib.request.urlopen(req, timeout=30) as resp, open(part, "wb") as fh:
+            total = int(resp.headers.get("Content-Length") or 0)
+            done = 0
+            while True:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                fh.write(chunk)
+                done += len(chunk)
+                if total > 0:
+                    frac = min(1.0, done / total)
+                    report(25 + int(frac * 55), f"Baixando modelo PT-BR ({int(frac * 100)}%)...")
+        if total > 0 and done < total:
+            raise IOError(f"download incompleto ({done}/{total} bytes)")
+        part.replace(dest)
+    finally:
+        if part.exists():
+            try:
+                part.unlink()
+            except OSError:
+                pass
 
 
 def install_vosk_ptbr(
@@ -103,20 +212,9 @@ def install_vosk_ptbr(
 
     try:
         report(5, "Verificando instalação do pacote vosk...")
-        try:
-            import vosk  # noqa: F401
-        except ImportError:
-            if getattr(sys, "frozen", False):
-                return False, "Pacote 'vosk' não incluído neste executável."
-            report(12, "Instalando pacote 'vosk' via pip...")
-            in_venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
-            cmd = [sys.executable, "-m", "pip", "install", "--quiet", "vosk"]
-            if not in_venv:
-                cmd.insert(4, "--user")
-            proc = subprocess.run(cmd, capture_output=True, text=True)
-            if proc.returncode != 0:
-                err = (proc.stderr or proc.stdout or "erro desconhecido").strip()
-                return False, f"Falha ao instalar vosk: {err[:200]}"
+        ok, msg = _install_vosk_package(report)
+        if not ok:
+            return False, msg
 
         existing = find_vosk_model_dir()
         if existing is not None:
@@ -129,13 +227,11 @@ def install_vosk_ptbr(
         zip_path = target_models_dir / "vosk-model-small-pt-0.3.zip"
 
         report(25, "Baixando modelo PT-BR (~31 MB)...")
+        _download_file(VOSK_SMALL_PT_URL, zip_path, report)
 
-        def _reporthook(blocks: int, block_size: int, total_size: int) -> None:
-            if total_size > 0:
-                frac = min(1.0, (blocks * block_size) / total_size)
-                report(25 + int(frac * 55), f"Baixando modelo PT-BR ({int(frac * 100)}%)...")
-
-        urllib.request.urlretrieve(VOSK_SMALL_PT_URL, str(zip_path), _reporthook)
+        if not zipfile.is_zipfile(zip_path):
+            zip_path.unlink(missing_ok=True)
+            return False, "Arquivo do modelo baixado está corrompido. Tente novamente."
 
         report(82, "Extraindo arquivos do modelo PT-BR...")
         with zipfile.ZipFile(zip_path, "r") as zf:
@@ -328,6 +424,7 @@ class AudioCaptureThread(QThread):
             self.status_changed.emit(msg, True)
             return
         try:
+            _ensure_private_pylib_on_path()
             from vosk import KaldiRecognizer, Model, SetLogLevel
 
             SetLogLevel(-1)

@@ -410,6 +410,30 @@ class CoreEngineTests(unittest.TestCase):
         self.assertGreater(res_voice["syllable_delta"], 0.0)
 
     def test_find_vosk_model_dir_validation(self) -> None:
+        import json as _json
+
+        import audio_tracker
+        import teleprompter_hud
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            old = os.environ.get("TELEPROMPTER_PYLIB_DIR")
+            os.environ["TELEPROMPTER_PYLIB_DIR"] = tmpdir
+            try:
+                audio_tracker._ensure_private_pylib_on_path()
+                self.assertIn(tmpdir, sys.path)
+            finally:
+                if tmpdir in sys.path:
+                    sys.path.remove(tmpdir)
+                if old is None:
+                    os.environ.pop("TELEPROMPTER_PYLIB_DIR", None)
+                else:
+                    os.environ["TELEPROMPTER_PYLIB_DIR"] = old
+
+            out = Path(tmpdir) / "sc.json"
+            teleprompter_hud.main(["--self-check", "--self-check-out", str(out)])
+            data = _json.loads(out.read_text(encoding="utf-8"))
+            self.assertIn("vosk_import", data)
+            self.assertIn("frozen", data)
         with tempfile.TemporaryDirectory() as tmpdir:
             dummy_dir = Path(tmpdir) / "vosk-model-pt"
             dummy_dir.mkdir()

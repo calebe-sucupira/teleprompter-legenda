@@ -41,6 +41,14 @@ jobs:
         run: |
           python -m PyInstaller --noconfirm --noconsole --onefile --paths . --collect-all vosk --name TeleprompterLegenda teleprompter_hud.py
 
+      - name: Self-check Windows executable (vosk loads inside .exe)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist/TeleprompterLegenda.exe" -ArgumentList "--self-check","--self-check-out","selfcheck.json" -Wait -PassThru
+          Get-Content selfcheck.json
+          $r = Get-Content selfcheck.json | ConvertFrom-Json
+          if (-not $r.vosk_import) { Write-Error "vosk nao carregou no .exe: $($r.error)"; exit 1 }
+
       - name: Upload Windows executable artifact
         uses: actions/upload-artifact@v4
         with:

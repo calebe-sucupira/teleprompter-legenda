@@ -29,6 +29,7 @@ from PyQt5.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -37,7 +38,13 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from audio_tracker import AudioCaptureThread, install_vosk_ptbr, is_vosk_ready
+from audio_tracker import (
+    AudioCaptureThread,
+    _try_import_vosk,
+    get_writable_models_dir,
+    install_vosk_ptbr,
+    is_vosk_ready,
+)
 from core_engine import (
     SmartScriptTracker,
     is_foreign_or_tech_token,
@@ -1071,8 +1078,18 @@ class TeleprompterHUD(QWidget):
         self.install_progress.setVisible(False)
         self._refresh_vosk_controls()
         self.lbl_status.setText(msg)
-        if ok and self._mode == "hybrid":
-            self.audio_thread.set_mode("hybrid")
+        if ok:
+            self.lbl_status.setStyleSheet("color: #8ce99a; font-size: 11px;")
+            hybrid_idx = self.combo_mode.findData("hybrid")
+            if hybrid_idx >= 0 and self.combo_mode.currentIndex() != hybrid_idx:
+                self.combo_mode.setCurrentIndex(hybrid_idx)
+            else:
+                self._mode = "hybrid"
+                self.audio_thread.set_mode("hybrid")
+        else:
+            self.lbl_status.setStyleSheet("color: #fcc419; font-size: 11px;")
+            if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+                QMessageBox.warning(self, "Falha ao baixar voz PT-BR", msg)
 
     def toggle_ghost_mode(self) -> None:
         self._ghost_mode = not self._ghost_mode
@@ -1229,7 +1246,29 @@ def main(argv: Optional[list[str]] = None) -> int:
         action="store_true",
         help="Instala vosk e baixa modelo PT-BR (~31 MB) antes de abrir",
     )
+    parser.add_argument(
+        "--self-check",
+        action="store_true",
+        help="Verifica se o vosk carrega (sem abrir janela) e grava o resultado em JSON",
+    )
+    parser.add_argument(
+        "--self-check-out",
+        default="teleprompter_selfcheck.json",
+        help="Arquivo de saída do --self-check",
+    )
     args = parser.parse_args(argv)
+
+    if args.self_check:
+        ok, err = _try_import_vosk()
+        result = {
+            "vosk_import": ok,
+            "error": err,
+            "frozen": bool(getattr(sys, "frozen", False)),
+            "models_dir": str(get_writable_models_dir()),
+        }
+        Path(args.self_check_out).write_text(json.dumps(result, indent=2), encoding="utf-8")
+        print(json.dumps(result))
+        return 0 if ok else 1
 
     if args.install_vosk:
         ok, msg = install_vosk_ptbr(lambda pct, txt: print(f"[{pct:3d}%] {txt}"))

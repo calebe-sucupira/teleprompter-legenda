@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG_NAME="teleprompter-legenda"
-VERSION="1.1.2"
+VERSION="1.1.3"
 ARCH="all"
 OUT_DIR="${ROOT_DIR}/dist"
 DEB_FILE="${OUT_DIR}/${PKG_NAME}_1.0.0_${ARCH}.deb"
@@ -61,8 +61,8 @@ Version: ${VERSION}
 Section: utils
 Priority: optional
 Architecture: ${ARCH}
-Depends: python3, python3-pyqt5, python3-pyaudio | pulseaudio-utils | alsa-utils
-Recommends: python3-pip, pulseaudio-utils
+Depends: python3, python3-pyqt5, python3-pip, python3-pyaudio | pulseaudio-utils | alsa-utils
+Recommends: pulseaudio-utils
 Maintainer: Calebe Sucupira <calebesucupira.o@gmail.com>
 Homepage: https://github.com/calebe-sucupira/teleprompter-legenda
 Description: Teleprompter em legenda inteligente (HUD abaixo da webcam) com voz em PT-BR
