@@ -92,7 +92,7 @@ Torna toda a janela do teleprompter atravessável por cliques do mouse (`Qt.Wind
 | Avançar / Voltar 1 palavra | `Seta Direita` / `Seta Esquerda` ou `Roda do Mouse` |
 | Avançar / Voltar 1 linha | `Seta Baixo` / `Seta Cima` ou `Shift + Roda do Mouse` |
 | Próximo slide / Slide anterior | `Page Down` / `Page Up` |
-| Mover a janela do HUD | Arrastar com o botão esquerdo do mouse |
+| Mover a janela do HUD | Arrastar em qualquer parte da legenda ou `Ctrl + Setas` (`Ctrl + Home` centraliza) |
 | Sair do Modo Fantasma ou Fechar | `Esc` |
 
 ---

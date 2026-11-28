@@ -12,6 +12,8 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PyQt5.QtCore import QPoint, Qt
+from PyQt5.QtGui import QMouseEvent
 from PyQt5.QtWidgets import QApplication
 
 from audio_tracker import (
@@ -454,6 +456,42 @@ class HeadlessHUDTests(unittest.TestCase):
             self.assertTrue(hud._improv_frozen)
             hud.toggle_improv_freeze()
             self.assertFalse(hud._improv_frozen)
+
+            self.assertTrue(hud.lbl_line1.testAttribute(Qt.WA_TransparentForMouseEvents))
+            self.assertTrue(hud.lbl_line2.testAttribute(Qt.WA_TransparentForMouseEvents))
+            self.assertEqual(hud.windowFlags() & Qt.WindowType_Mask, Qt.Window)
+
+            start_pos = hud.pos()
+            press_ev = QMouseEvent(
+                QMouseEvent.MouseButtonPress,
+                QPoint(20, 20),
+                start_pos + QPoint(20, 20),
+                Qt.LeftButton,
+                Qt.LeftButton,
+                Qt.NoModifier,
+            )
+            move_ev = QMouseEvent(
+                QMouseEvent.MouseMove,
+                QPoint(95, 70),
+                start_pos + QPoint(95, 70),
+                Qt.NoButton,
+                Qt.LeftButton,
+                Qt.NoModifier,
+            )
+            release_ev = QMouseEvent(
+                QMouseEvent.MouseButtonRelease,
+                QPoint(95, 70),
+                start_pos + QPoint(95, 70),
+                Qt.LeftButton,
+                Qt.NoButton,
+                Qt.NoModifier,
+            )
+            hud.mousePressEvent(press_ev)
+            hud.mouseMoveEvent(move_ev)
+            hud.mouseReleaseEvent(release_ev)
+            self._app.processEvents()
+            self.assertTrue(hud._user_moved)
+            self.assertNotEqual(hud.pos(), start_pos)
 
             print(
                 f"[HUD OK] Janela headless inicializada ({hud.width()}x{hud.height()}), "

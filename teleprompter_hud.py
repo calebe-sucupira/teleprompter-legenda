@@ -11,8 +11,16 @@ import time
 from pathlib import Path
 from typing import Optional
 
+# Em sessões Linux com X11/XWayland disponível, 'xcb' permite mover janelas frameless livremente
+if (
+    sys.platform.startswith("linux")
+    and os.environ.get("DISPLAY")
+    and os.environ.get("QT_QPA_PLATFORM", "") in ("", "wayland")
+):
+    os.environ["QT_QPA_PLATFORM"] = "xcb"
+
 from PyQt5.QtCore import Qt, QPoint, QThread, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath
+from PyQt5.QtGui import QColor, QCursor, QFont, QPainter, QPainterPath
 from PyQt5.QtWidgets import (
     QApplication,
     QComboBox,
@@ -120,7 +128,7 @@ class GhostUnlockPill(QWidget):
 
     def __init__(self) -> None:
         super().__init__(
-            None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
+            None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Window
         )
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         layout = QHBoxLayout(self)
@@ -301,7 +309,7 @@ class TeleprompterHUD(QWidget):
     ) -> None:
         super().__init__(
             None,
-            Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool,
+            Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Window,
         )
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setFocusPolicy(Qt.StrongFocus)
@@ -317,6 +325,8 @@ class TeleprompterHUD(QWidget):
         self._ghost_mode = False
         self._mode = "syllable"  # "syllable" | "hybrid" | "manual"
         self._drag_offset: Optional[QPoint] = None
+        self._user_moved: bool = False
+        self._shown_once: bool = False
         self._last_stt_advance_ts = 0.0
         self._filler_brake_until = 0.0
         self._installer_thread: Optional[VoskInstallerThread] = None
@@ -381,6 +391,7 @@ class TeleprompterHUD(QWidget):
         cam_row.setContentsMargins(0, 0, 0, 0)
         cam_row.addStretch(1)
         self.webcam_marker = QLabel("▲ WEBCAM ▲")
+        self.webcam_marker.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.webcam_marker.setStyleSheet(
             "color: rgba(116, 192, 252, 175); font-size: 9px; font-weight: 700; letter-spacing: 1px;"
         )
@@ -399,6 +410,7 @@ class TeleprompterHUD(QWidget):
         ctrl_row.addWidget(self.btn_play)
 
         self.vu_meter = VoiceMeterWidget()
+        self.vu_meter.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         ctrl_row.addWidget(self.vu_meter)
 
         self.combo_mode = QComboBox()
@@ -433,6 +445,7 @@ class TeleprompterHUD(QWidget):
         ctrl_row.addWidget(self.btn_speed_down)
 
         self.lbl_speed = QLabel("1.0x")
+        self.lbl_speed.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.lbl_speed.setStyleSheet("color: #adb5bd; font-size: 11px; font-weight: 600;")
         ctrl_row.addWidget(self.lbl_speed)
 
@@ -532,6 +545,7 @@ class TeleprompterHUD(QWidget):
         self.lbl_prev_line.setAlignment(Qt.AlignCenter)
         self.lbl_prev_line.setWordWrap(False)
         self.lbl_prev_line.setMinimumHeight(22)
+        self.lbl_prev_line.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         outer.addWidget(self.lbl_prev_line)
 
         self.lbl_line1 = QLabel()
@@ -539,6 +553,7 @@ class TeleprompterHUD(QWidget):
         self.lbl_line1.setAlignment(Qt.AlignCenter)
         self.lbl_line1.setWordWrap(False)
         self.lbl_line1.setMinimumHeight(38)
+        self.lbl_line1.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         outer.addWidget(self.lbl_line1)
 
         self.lbl_line2 = QLabel()
@@ -546,6 +561,7 @@ class TeleprompterHUD(QWidget):
         self.lbl_line2.setAlignment(Qt.AlignCenter)
         self.lbl_line2.setWordWrap(False)
         self.lbl_line2.setMinimumHeight(28)
+        self.lbl_line2.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         outer.addWidget(self.lbl_line2)
 
         self.lbl_line3 = QLabel()
@@ -553,6 +569,7 @@ class TeleprompterHUD(QWidget):
         self.lbl_line3.setAlignment(Qt.AlignCenter)
         self.lbl_line3.setWordWrap(False)
         self.lbl_line3.setMinimumHeight(24)
+        self.lbl_line3.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         outer.addWidget(self.lbl_line3)
 
         # Rodapé mínimo de status / caco filtrado / progresso
@@ -560,10 +577,12 @@ class TeleprompterHUD(QWidget):
         foot_row.setContentsMargins(4, 0, 4, 0)
         self.lbl_status = QLabel("Pronto • Aperte Espaço para iniciar a escuta")
         self.lbl_status.setStyleSheet("color: #9aa5b1; font-size: 11px;")
+        self.lbl_status.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         foot_row.addWidget(self.lbl_status, 1)
 
         self.lbl_progress = QLabel("0.0%")
         self.lbl_progress.setStyleSheet("color: #74c0fc; font-size: 11px; font-weight: 600;")
+        self.lbl_progress.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         foot_row.addWidget(self.lbl_progress)
         outer.addLayout(foot_row)
 
@@ -625,7 +644,7 @@ class TeleprompterHUD(QWidget):
             self.btn_play.setStyleSheet("")
 
     def _position_top_center(self) -> None:
-        screen = QApplication.primaryScreen()
+        screen = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
         if screen is None:
             return
         geo = screen.availableGeometry()
@@ -634,6 +653,16 @@ class TeleprompterHUD(QWidget):
         x = geo.x() + max(0, (geo.width() - w) // 2)
         y = geo.y() + 6
         self.move(x, y)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not self._shown_once:
+            self._shown_once = True
+            self._position_top_center()
+            QTimer.singleShot(
+                40,
+                lambda: self._position_top_center() if (not self._user_moved and self.isVisible()) else None,
+            )
 
     def _save_session_state(self) -> None:
         if not self._persist_session or not self._raw_script_text.strip():
@@ -1092,16 +1121,24 @@ class TeleprompterHUD(QWidget):
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.LeftButton:
+            self._user_moved = True
             self._drag_offset = event.globalPos() - self.frameGeometry().topLeft()
+            self.setCursor(Qt.ClosedHandCursor)
+            platform = (QApplication.platformName() or "").lower()
+            if "wayland" in platform and self.windowHandle() is not None:
+                if self.windowHandle().startSystemMove():
+                    self._drag_offset = None
             event.accept()
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         if self._drag_offset is not None and (event.buttons() & Qt.LeftButton):
+            self._user_moved = True
             self.move(event.globalPos() - self._drag_offset)
             event.accept()
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         self._drag_offset = None
+        self.setCursor(Qt.ArrowCursor)
 
     def wheelEvent(self, event) -> None:  # noqa: N802
         delta = event.angleDelta().y()
@@ -1117,6 +1154,27 @@ class TeleprompterHUD(QWidget):
 
     def keyPressEvent(self, event) -> None:  # noqa: N802
         key = event.key()
+        if event.modifiers() & Qt.ControlModifier:
+            if key == Qt.Key_Left:
+                self._user_moved = True
+                self.move(self.x() - 25, self.y())
+                return
+            if key == Qt.Key_Right:
+                self._user_moved = True
+                self.move(self.x() + 25, self.y())
+                return
+            if key == Qt.Key_Up:
+                self._user_moved = True
+                self.move(self.x(), self.y() - 25)
+                return
+            if key == Qt.Key_Down:
+                self._user_moved = True
+                self.move(self.x(), self.y() + 25)
+                return
+            if key in (Qt.Key_R, Qt.Key_Home):
+                self._user_moved = False
+                self._position_top_center()
+                return
         if key == Qt.Key_Space:
             self.toggle_listening()
         elif key == Qt.Key_I:
