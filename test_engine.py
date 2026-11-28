@@ -407,65 +407,6 @@ class CoreEngineTests(unittest.TestCase):
         self.assertTrue(res_voice["is_speech"])
         self.assertGreater(res_voice["syllable_delta"], 0.0)
 
-    def test_fan_wind_noise_suppression_without_blocking_speech(self) -> None:
-        detector = SyllableVoiceDetector()
-        self.assertEqual(detector.noise_suppression_level, 1)
-
-        # Ruído contínuo de fundo em baixa frequência (45 Hz + 85 Hz)
-        fan_samples = array.array(
-            "h",
-            (
-                int(
-                    3200 * math.sin(2.0 * math.pi * 45.0 * i / SAMPLE_RATE)
-                    + 1200 * math.sin(2.0 * math.pi * 85.0 * i / SAMPLE_RATE)
-                )
-                for i in range(CHUNK_FRAMES)
-            ),
-        )
-        fan_pcm = fan_samples.tobytes()
-        raw_fan_rms, _ = SyllableVoiceDetector.compute_rms_and_zcr(fan_pcm)
-
-        res_fan = {}
-        for _ in range(18):  # ~1.15s para estabilizar envelope e piso de ruído estacionário
-            res_fan = detector.process_chunk(fan_pcm)
-
-        self.assertLess(res_fan["rms"], raw_fan_rms)
-        self.assertFalse(res_fan["is_speech"])
-        self.assertIn("cleaned_pcm", res_fan)
-
-        # Calibração manual fixa o piso próximo ao ambiente atual
-        calibrated_floor = detector.calibrate_noise_now()
-        self.assertGreater(calibrated_floor, 0.004)
-
-        # Fala humana modulada (240 Hz) por cima do mesmo ruído contínuo deve destravar e avançar sílabas
-        mixed_samples = array.array(
-            "h",
-            (
-                max(
-                    -32768,
-                    min(
-                        32767,
-                        fan_samples[i]
-                        + int(5200 * math.sin(2.0 * math.pi * 240.0 * i / SAMPLE_RATE)),
-                    ),
-                )
-                for i in range(CHUNK_FRAMES)
-            ),
-        )
-        res_mixed = detector.process_chunk(mixed_samples.tobytes())
-        self.assertTrue(res_mixed["is_speech"])
-        self.assertGreater(res_mixed["syllable_delta"], 0.0)
-
-        # Nível 2 (Forte) também preserva fala e reduz mais subgraves
-        detector.noise_suppression_level = 2
-        detector.reset()
-        res_strong_voice = detector.process_chunk(mixed_samples.tobytes())
-        self.assertTrue(res_strong_voice["is_speech"])
-        print(
-            f"[NOISE OK] Ruído 45Hz/85Hz filtrado (raw={raw_fan_rms:.3f} -> clean={res_fan['rms']:.3f}), "
-            f"fala mista detectada (syl_delta={res_mixed['syllable_delta']:.2f})."
-        )
-
     def test_find_vosk_model_dir_validation(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             dummy_dir = Path(tmpdir) / "vosk-model-pt"
@@ -513,20 +454,6 @@ class HeadlessHUDTests(unittest.TestCase):
             self.assertTrue(hud._improv_frozen)
             hud.toggle_improv_freeze()
             self.assertFalse(hud._improv_frozen)
-
-            hud.btn_settings.setChecked(True)
-            self._app.processEvents()
-            hud.combo_noise.setCurrentIndex(1)  # Forte
-            self._app.processEvents()
-            self.assertEqual(hud.audio_thread.detector.noise_suppression_level, 2)
-            hud.audio_thread.detector.env_slow = 0.025
-            hud.btn_calibrate_noise.click()
-            self._app.processEvents()
-            self.assertAlmostEqual(hud.audio_thread.detector.noise_floor, 0.025, places=3)
-            hud.combo_noise.setCurrentIndex(0)  # Volta para Moderada
-            self._app.processEvents()
-            hud.btn_settings.setChecked(False)
-            self._app.processEvents()
 
             print(
                 f"[HUD OK] Janela headless inicializada ({hud.width()}x{hud.height()}), "

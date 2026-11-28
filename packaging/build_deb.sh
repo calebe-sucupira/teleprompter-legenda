@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG_NAME="teleprompter-legenda"
-VERSION="1.1.0"
+VERSION="1.1.1"
 ARCH="all"
 OUT_DIR="${ROOT_DIR}/dist"
 DEB_FILE="${OUT_DIR}/${PKG_NAME}_1.0.0_${ARCH}.deb"

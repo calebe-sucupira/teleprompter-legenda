@@ -486,75 +486,44 @@ class TeleprompterHUD(QWidget):
         # Painel expansível de ajustes finos (oculto por padrão para manter o HUD compacto)
         self.settings_drawer = QFrame()
         self.settings_drawer.setVisible(False)
-        drawer_outer = QVBoxLayout(self.settings_drawer)
-        drawer_outer.setContentsMargins(6, 4, 6, 4)
-        drawer_outer.setSpacing(6)
+        drawer_layout = QHBoxLayout(self.settings_drawer)
+        drawer_layout.setContentsMargins(6, 4, 6, 4)
+        drawer_layout.setSpacing(10)
 
-        drawer_row1 = QHBoxLayout()
-        drawer_row1.setContentsMargins(0, 0, 0, 0)
-        drawer_row1.setSpacing(10)
-
-        drawer_row1.addWidget(self._make_small_label("Opacidade:"))
+        drawer_layout.addWidget(self._make_small_label("Opacidade:"))
         self.slider_opacity = QSlider(Qt.Horizontal)
         self.slider_opacity.setRange(35, 95)
         self.slider_opacity.setValue(82)
         self.slider_opacity.setFixedWidth(80)
         self.slider_opacity.valueChanged.connect(self._on_opacity_changed)
-        drawer_row1.addWidget(self.slider_opacity)
+        drawer_layout.addWidget(self.slider_opacity)
 
-        drawer_row1.addWidget(self._make_small_label("Tolerância a cacos:"))
+        drawer_layout.addWidget(self._make_small_label("Tolerância a cacos:"))
         self.slider_improv = QSlider(Qt.Horizontal)
         self.slider_improv.setRange(0, 100)
         self.slider_improv.setValue(50)
         self.slider_improv.setFixedWidth(80)
         self.slider_improv.valueChanged.connect(self._on_improv_tolerance_changed)
-        drawer_row1.addWidget(self.slider_improv)
+        drawer_layout.addWidget(self.slider_improv)
 
-        drawer_row1.addWidget(self._make_small_label("Sensib. Mic:"))
+        drawer_layout.addWidget(self._make_small_label("Sensib. Mic:"))
         self.slider_sens = QSlider(Qt.Horizontal)
         self.slider_sens.setRange(5, 18)
         self.slider_sens.setValue(10)
         self.slider_sens.setFixedWidth(70)
         self.slider_sens.valueChanged.connect(self._on_sensitivity_changed)
-        drawer_row1.addWidget(self.slider_sens)
+        drawer_layout.addWidget(self.slider_sens)
 
         self.btn_install_vosk = QPushButton("Baixar Voz PT-BR (~31 MB)")
         self.btn_install_vosk.clicked.connect(self._start_vosk_install)
-        drawer_row1.addWidget(self.btn_install_vosk)
+        drawer_layout.addWidget(self.btn_install_vosk)
 
         self.install_progress = QProgressBar()
         self.install_progress.setFixedWidth(95)
         self.install_progress.setVisible(False)
-        drawer_row1.addWidget(self.install_progress)
+        drawer_layout.addWidget(self.install_progress)
 
-        drawer_row1.addStretch(1)
-        drawer_outer.addLayout(drawer_row1)
-
-        drawer_row2 = QHBoxLayout()
-        drawer_row2.setContentsMargins(0, 0, 0, 0)
-        drawer_row2.setSpacing(10)
-
-        drawer_row2.addWidget(self._make_small_label("Supressão de Ruído:"))
-        self.combo_noise = QComboBox()
-        self.combo_noise.addItem("Moderada", 1)
-        self.combo_noise.addItem("Forte", 2)
-        self.combo_noise.addItem("Desligada", 0)
-        self.combo_noise.setToolTip(
-            "Reduz ruído de fundo contínuo em tempo real sem travar o reconhecimento da fala"
-        )
-        self.combo_noise.currentIndexChanged.connect(self._on_noise_filter_changed)
-        drawer_row2.addWidget(self.combo_noise)
-
-        self.btn_calibrate_noise = QPushButton("Calibrar Ruído")
-        self.btn_calibrate_noise.setToolTip(
-            "Fique em silêncio por 1 segundo e clique para calibrar o nível de ruído do ambiente"
-        )
-        self.btn_calibrate_noise.clicked.connect(self._calibrate_noise)
-        drawer_row2.addWidget(self.btn_calibrate_noise)
-
-        drawer_row2.addStretch(1)
-        drawer_outer.addLayout(drawer_row2)
-
+        drawer_layout.addStretch(1)
         outer.addWidget(self.settings_drawer)
 
         # Área principal de legendas Karaokê (contexto confortável de até 4 linhas)
@@ -1032,7 +1001,7 @@ class TeleprompterHUD(QWidget):
 
     def _adjust_height_for_drawer(self) -> None:
         extra_font = max(0, (self._font_size_l1 - 21) * 4)
-        extra_drawer = 72 if self.settings_drawer.isVisible() else 0
+        extra_drawer = 38 if self.settings_drawer.isVisible() else 0
         self.resize(self.width(), self._base_height + extra_font + extra_drawer)
 
     def _on_opacity_changed(self, value: int) -> None:
@@ -1044,19 +1013,6 @@ class TeleprompterHUD(QWidget):
 
     def _on_sensitivity_changed(self, value: int) -> None:
         self.audio_thread.set_sensitivity(value / 10.0)
-
-    def _on_noise_filter_changed(self, idx: int) -> None:
-        level = self.combo_noise.itemData(idx)
-        if level is None:
-            level = 1
-        self.audio_thread.set_noise_suppression_level(int(level))
-        self.lbl_status.setText(f"Supressão de ruído: {self.combo_noise.currentText()}")
-        self.lbl_status.setStyleSheet("color: #8ce99a; font-size: 11px;")
-
-    def _calibrate_noise(self) -> None:
-        floor = self.audio_thread.calibrate_noise()
-        self.lbl_status.setText(f"Ruído ambiente calibrado (piso {floor:.3f}) — pode falar")
-        self.lbl_status.setStyleSheet("color: #74c0fc; font-size: 11px;")
 
     def _refresh_vosk_controls(self) -> None:
         ready, msg = is_vosk_ready()
