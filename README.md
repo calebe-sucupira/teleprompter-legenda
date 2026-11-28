@@ -51,6 +51,7 @@ Torna toda a janela do teleprompter atravessável por cliques do mouse (`Qt.Wind
 
 - **Pular por slide**: o menu suspenso na barra superior lista todos os cabeçalhos (`## Slide X: ...`) do seu texto e sincroniza automaticamente conforme você avança.
 - **Editor ao vivo**: clique em **Roteiro** para abrir arquivos `.md` ou `.txt`, escolher roteiros salvos na pasta do projeto (ou em `roteiros/`) ou colar/editar o texto na hora.
+- **Último roteiro salvo automaticamente**: sempre que você aplica um roteiro ou fecha o programa, o último texto usado é salvo automaticamente (`~/.config/teleprompter-legenda/` no Linux e `%LOCALAPPDATA%\TeleprompterLegenda\` no Windows) e restaurado na próxima vez que abrir.
 
 #### Formato recomendado de roteiro (`.md`)
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import json
 import os
 import sys
 import time
@@ -37,6 +38,15 @@ from core_engine import (
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_SCRIPT_PATH = BASE_DIR / "roteiro.md"
+
+
+def get_user_state_dir() -> Path:
+    """Retorna pasta persistente do usuário para salvar o último roteiro usado."""
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+        return base / "TeleprompterLegenda"
+    xdg_cfg = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+    return xdg_cfg / "teleprompter-legenda"
 
 FALLBACK_DEMO_SCRIPT = """## Slide 1: Bem-vindo ao Teleprompter em Legenda
 > Olá a todos! Este é o modo de **legenda inteligente** posicionado logo abaixo da webcam. Clique no botão **Roteiro** no topo para colar ou abrir o seu arquivo em Markdown ou texto.
@@ -223,7 +233,7 @@ class ScriptEditorDialog(QDialog):
     def _discover_scripts() -> list[Path]:
         found: list[Path] = []
         excluded = {"readme.md", "requirements.txt"}
-        search_dirs = [BASE_DIR, BASE_DIR / "roteiros"]
+        search_dirs = [BASE_DIR, BASE_DIR / "roteiros", get_user_state_dir()]
         if getattr(sys, "frozen", False) or not os.access(BASE_DIR, os.W_OK):
             search_dirs.extend(
                 [
@@ -282,7 +292,13 @@ class ScriptEditorDialog(QDialog):
 class TeleprompterHUD(QWidget):
     """HUD de legenda estilo karaokê fixado no topo central para leitura natural."""
 
-    def __init__(self, script_path: Optional[Path] = None, start_audio: bool = True) -> None:
+    def __init__(
+        self,
+        script_path: Optional[Path] = None,
+        start_audio: bool = True,
+        state_file: Optional[Path] = None,
+        persist_session: bool = True,
+    ) -> None:
         super().__init__(
             None,
             Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool,
@@ -305,6 +321,11 @@ class TeleprompterHUD(QWidget):
         self._filler_brake_until = 0.0
         self._installer_thread: Optional[VoskInstallerThread] = None
 
+        self._persist_session = persist_session
+        self._state_file = (
+            state_file if state_file is not None else (get_user_state_dir() / "last_session.json")
+        )
+        self._source_name: str = "Exemplo"
         self._script_path: Optional[Path] = None
         self._raw_script_text: str = ""
         self.tracker = SmartScriptTracker([], [], [])
@@ -648,24 +669,79 @@ class TeleprompterHUD(QWidget):
         y = geo.y() + 6
         self.move(x, y)
 
-    def _load_initial_script(self, script_path: Optional[Path]) -> None:
-        chosen: Optional[Path] = None
-        if script_path is not None and script_path.exists():
-            chosen = script_path
-        elif DEFAULT_SCRIPT_PATH.exists():
-            chosen = DEFAULT_SCRIPT_PATH
+    def _save_session_state(self) -> None:
+        if not self._persist_session or not self._raw_script_text.strip():
+            return
+        if (
+            self._raw_script_text.strip() == FALLBACK_DEMO_SCRIPT.strip()
+            and not self._state_file.exists()
+        ):
+            return
+        try:
+            self._state_file.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "text": self._raw_script_text,
+                "source_name": self._source_name,
+                "script_path": str(self._script_path) if self._script_path else None,
+            }
+            self._state_file.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            (self._state_file.parent / "ultimo_roteiro.md").write_text(
+                self._raw_script_text,
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
 
-        if chosen is not None:
-            self._script_path = chosen
-            self.load_script_text(chosen.read_text(encoding="utf-8"), source_name=chosen.name)
+    def _load_initial_script(self, script_path: Optional[Path]) -> None:
+        if script_path is not None and script_path.exists():
+            self._script_path = script_path
+            self.load_script_text(
+                script_path.read_text(encoding="utf-8"),
+                source_name=script_path.name,
+                save_session=True,
+            )
+            return
+
+        if self._persist_session and self._state_file.exists():
+            try:
+                data = json.loads(self._state_file.read_text(encoding="utf-8"))
+                saved_text = data.get("text", "") if isinstance(data, dict) else ""
+                if isinstance(saved_text, str) and saved_text.strip():
+                    saved_path = data.get("script_path")
+                    self._script_path = Path(saved_path) if saved_path else None
+                    source_name = data.get("source_name") or (
+                        self._script_path.name if self._script_path else "Último roteiro"
+                    )
+                    self.load_script_text(
+                        saved_text,
+                        source_name=source_name,
+                        save_session=False,
+                    )
+                    return
+            except Exception:
+                pass
+
+        if DEFAULT_SCRIPT_PATH.exists():
+            self._script_path = DEFAULT_SCRIPT_PATH
+            self.load_script_text(
+                DEFAULT_SCRIPT_PATH.read_text(encoding="utf-8"),
+                source_name=DEFAULT_SCRIPT_PATH.name,
+                save_session=False,
+            )
         else:
-            self.load_script_text(FALLBACK_DEMO_SCRIPT, source_name="Exemplo")
+            self.load_script_text(FALLBACK_DEMO_SCRIPT, source_name="Exemplo", save_session=False)
 
     def _current_max_chars(self) -> int:
         return max(28, min(64, int(48 * 22 / self._font_size_l1)))
 
-    def load_script_text(self, content: str, source_name: str = "Roteiro") -> None:
+    def load_script_text(
+        self, content: str, source_name: str = "Roteiro", save_session: bool = True
+    ) -> None:
         self._raw_script_text = content
+        self._source_name = source_name
         words, lines, slides = parse_markdown_script(
             content, max_chars_per_line=self._current_max_chars(), max_words_per_line=9
         )
@@ -681,6 +757,8 @@ class TeleprompterHUD(QWidget):
             f"{source_name} carregado ({len(slides)} slides, {len(words)} palavras)"
         )
         self.render_subtitles()
+        if save_session:
+            self._save_session_state()
 
     def _sync_slide_combo_silently(self) -> None:
         state = self.tracker.get_display_state()
@@ -1121,6 +1199,7 @@ class TeleprompterHUD(QWidget):
             super().keyPressEvent(event)
 
     def cleanup(self) -> None:
+        self._save_session_state()
         self._ui_timer.stop()
         self._ghost_pill.close()
         if hasattr(self, "audio_thread") and self.audio_thread.isRunning():

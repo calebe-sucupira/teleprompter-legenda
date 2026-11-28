@@ -486,7 +486,7 @@ class HeadlessHUDTests(unittest.TestCase):
         cls._app = QApplication.instance() or QApplication(sys.argv)
 
     def test_hud_initializes_renders_and_cleans_up(self) -> None:
-        hud = TeleprompterHUD(start_audio=True)
+        hud = TeleprompterHUD(start_audio=True, persist_session=False)
         try:
             hud.show()
             self._app.processEvents()
@@ -535,6 +535,41 @@ class HeadlessHUDTests(unittest.TestCase):
         finally:
             hud.cleanup()
             hud.close()
+
+    def test_hud_persists_last_script_across_close_and_reopen(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_file = Path(tmpdir) / "last_session.json"
+            hud1 = TeleprompterHUD(
+                start_audio=False,
+                state_file=state_file,
+                persist_session=True,
+            )
+            try:
+                hud1.load_script_text(
+                    "## Slide 1: Teste Persistido\n> Meu roteiro salvo automaticamente ao fechar.",
+                    source_name="MeuRoteiro.md",
+                )
+            finally:
+                hud1.cleanup()
+                hud1.close()
+
+            self.assertTrue(state_file.exists())
+            self.assertTrue((Path(tmpdir) / "ultimo_roteiro.md").exists())
+
+            hud2 = TeleprompterHUD(
+                start_audio=False,
+                state_file=state_file,
+                persist_session=True,
+            )
+            try:
+                self._app.processEvents()
+                self.assertIn("Meu roteiro salvo", hud2._raw_script_text)
+                self.assertEqual(hud2._source_name, "MeuRoteiro.md")
+                self.assertIn("Meu", hud2.lbl_line1.text())
+            finally:
+                hud2.cleanup()
+                hud2.close()
+        print("[PERSIST OK] Último roteiro salvo e restaurado após fechar/reabrir.")
 
 
 if __name__ == "__main__":
